@@ -1,6 +1,7 @@
 from abc import ABC
 from dataclasses import dataclass
 from datetime import datetime
+from uuid import UUID
 
 
 class IllegalTransitionError(ValueError):
@@ -11,6 +12,8 @@ class IllegalTransitionError(ValueError):
 class ActuatorStateSnapshot:
     state: str
     updated_at: datetime
+    location_id: UUID | None = None
+    zone_id: UUID | None = None
 
 
 class ActuatorState(ABC):

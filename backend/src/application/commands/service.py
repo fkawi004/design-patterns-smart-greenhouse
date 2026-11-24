@@ -9,6 +9,8 @@ from src.domain.actuators.state import ActuatorStateSnapshot
 from src.domain.commands.base import Command
 from src.domain.commands.history import CommandLogEntry, CommandStatus
 from src.domain.commands.invoker import CommandInvoker
+from src.domain.events.bus import EventBus
+from src.domain.events.events import ActuatorStateChanged, CommandFailed
 
 
 class ActuatorStateRepository(Protocol):
@@ -37,11 +39,13 @@ class CommandService:
         actuator_port: ActuatorPort,
         state_repository: ActuatorStateRepository,
         log_repository: CommandLogRepository,
+        event_bus: EventBus | None = None,
     ) -> None:
         self.invoker = invoker
         self.actuator_port = actuator_port
         self.state_repository = state_repository
         self.log_repository = log_repository
+        self.event_bus = event_bus or EventBus()
 
     def execute(
         self,
@@ -70,8 +74,25 @@ class CommandService:
             if command.target_state is not None and command.target_state != context.state:
                 context.transition(command.target_state)
                 self.state_repository.save_state(device_id, context.state)
+                self.event_bus.publish(
+                    ActuatorStateChanged(
+                        device_id=device_id,
+                        location_id=snapshot.location_id,
+                        zone_id=snapshot.zone_id,
+                        state=context.state,
+                    )
+                )
         except Exception as error:
-            return self._record(command, status="failed", error_message=str(error))
+            result = self._record(command, status="failed", error_message=str(error))
+            self.event_bus.publish(
+                CommandFailed(
+                    device_id=device_id,
+                    location_id=snapshot.location_id,
+                    zone_id=snapshot.zone_id,
+                    message=str(error),
+                )
+            )
+            return result
 
         return self._record(command, status="success", error_message=None)
 

@@ -30,6 +30,7 @@ from src.infrastructure.persistence.actuator_state_repository import (
 )
 from src.infrastructure.persistence.device_repository import SqlAlchemyDeviceRepository
 from src.infrastructure.persistence.location_repository import SqlAlchemyZoneAssignmentRepository
+from src.interfaces.api.event_dependencies import event_bus
 from src.interfaces.api.reading_dependencies import build_reading_ingest
 
 router = APIRouter(prefix="/api/devices", tags=["devices"])
@@ -50,7 +51,10 @@ def get_reading_ingest(session: Session = Depends(get_session)) -> ReadingIngest
 def get_actuator_state_service(
     session: Session = Depends(get_session),
 ) -> ActuatorStateService:
-    return ActuatorStateService(SqlAlchemyActuatorStateRepository(session))
+    return ActuatorStateService(
+        SqlAlchemyActuatorStateRepository(session),
+        event_bus,
+    )
 
 
 @router.get("", response_model=list[DeviceDto])

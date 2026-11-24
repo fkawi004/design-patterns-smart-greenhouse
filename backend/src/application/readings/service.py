@@ -9,6 +9,8 @@ from src.application.readings.errors import (
 )
 from src.application.readings.mappers import reading_to_dto
 from src.domain.devices.entity import Device
+from src.domain.events.bus import EventBus
+from src.domain.events.events import ReadingCreated
 from src.domain.sensors.ports import SensorPort
 from src.domain.sensors.reading import Reading
 
@@ -37,9 +39,15 @@ class AdapterSelector(Protocol):
 
 
 class ReadingIngest:
-    def __init__(self, repository: ReadingRepository, selector: AdapterSelector) -> None:
+    def __init__(
+        self,
+        repository: ReadingRepository,
+        selector: AdapterSelector,
+        event_bus: EventBus | None = None,
+    ) -> None:
         self.repository = repository
         self.selector = selector
+        self.event_bus = event_bus or EventBus()
 
     def take_reading(
         self,
@@ -58,7 +66,20 @@ class ReadingIngest:
             raise ReadingValidationError("Readings can only be stored for sensor devices.")
         if reading.device_id != device_id:
             raise ReadingValidationError("Reading device_id does not match the target device.")
-        return reading_to_dto(self.repository.insert(reading))
+        persisted = self.repository.insert(reading)
+        if device.tracking_enabled:
+            self.event_bus.publish(
+                ReadingCreated(
+                    device_id=device.id,
+                    location_id=device.location_id,
+                    zone_id=device.zone_id,
+                    value=persisted.value,
+                    unit=persisted.unit,
+                    source=persisted.source,
+                    recorded_at=persisted.recorded_at,
+                )
+            )
+        return reading_to_dto(persisted)
 
     def list_readings(self, device_id: UUID, limit: int = 20) -> list[ReadingDto]:
         device = self._get_device(device_id)

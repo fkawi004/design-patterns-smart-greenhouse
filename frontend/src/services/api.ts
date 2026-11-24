@@ -78,6 +78,29 @@ export interface CommandLogDto {
   created_at: string;
 }
 
+export type AlertSeverity = "info" | "warning" | "critical";
+export type AlertStatus = "active" | "resolved";
+
+export interface AlertDto {
+  id: string;
+  location_id: string | null;
+  zone_id: string | null;
+  device_id: string | null;
+  severity: AlertSeverity;
+  message: string;
+  event_type: string;
+  status: AlertStatus;
+  created_at: string;
+}
+
+export interface AlertFilters {
+  status?: AlertStatus | "all";
+  locationId?: string;
+  zoneId?: string;
+  since?: string;
+  limit?: number;
+}
+
 export interface ZoneWriteDto {
   name: string;
   moisture_threshold_low: number;
@@ -301,6 +324,22 @@ export async function fetchCommandHistory(
   const response = await fetch(`${API_BASE_URL}/api/commands?${query}`, { signal });
   if (!response.ok) throw new Error(await errorDetail(response, "Command history could not be loaded."));
   return response.json() as Promise<CommandLogDto[]>;
+}
+
+export async function fetchAlerts(
+  filters: AlertFilters = {},
+  signal?: AbortSignal,
+): Promise<AlertDto[]> {
+  const query = new URLSearchParams({
+    status: filters.status ?? "active",
+    limit: String(filters.limit ?? 50),
+  });
+  if (filters.locationId) query.set("location_id", filters.locationId);
+  if (filters.zoneId) query.set("zone_id", filters.zoneId);
+  if (filters.since) query.set("since", filters.since);
+  const response = await fetch(`${API_BASE_URL}/api/alerts?${query}`, { signal });
+  if (!response.ok) throw new Error(await errorDetail(response, "Alerts could not be loaded."));
+  return response.json() as Promise<AlertDto[]>;
 }
 
 export async function fetchLocations(signal?: AbortSignal): Promise<LocationSummaryDto[]> {

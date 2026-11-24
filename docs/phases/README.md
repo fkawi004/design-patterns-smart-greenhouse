@@ -12,6 +12,7 @@ This repository grows one phase at a time. Each phase keeps the same three-tier 
 8. Phase 8 — State and persisted actuator lifecycle (completed)
 9. Phase 9 — Decorator policies and persisted actuator executions (completed)
 10. Phase 10 — Command objects and auditable actuator history (completed)
-11. Phases 11–12 — additional course patterns and greenhouse capabilities
+11. Phase 11 — Observer event bus and persisted alerts (completed)
+12. Phase 12 — production API, WebSocket, and hardening
 
 Phase-specific requirements, implementation notes, and answers belong under this directory.

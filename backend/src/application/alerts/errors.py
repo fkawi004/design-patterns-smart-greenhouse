@@ -1,0 +1,2 @@
+class InvalidAlertStatusError(ValueError):
+    pass

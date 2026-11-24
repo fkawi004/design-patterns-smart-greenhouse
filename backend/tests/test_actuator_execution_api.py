@@ -10,6 +10,7 @@ from src.infrastructure.db import SessionLocal
 from src.infrastructure.persistence.models import (
     ActuatorExecutionLogRow,
     ActuatorStateRow,
+    AlertRow,
     DeviceRow,
 )
 from src.main import app
@@ -26,6 +27,10 @@ def clean_phase_9_test_data() -> Generator[None, None, None]:
 
 def _clean_rows() -> None:
     with SessionLocal() as session:
+        device_ids = select(DeviceRow.id).where(
+            DeviceRow.display_name.like("Phase 9 test%")
+        )
+        session.execute(delete(AlertRow).where(AlertRow.device_id.in_(device_ids)))
         session.execute(delete(DeviceRow).where(DeviceRow.display_name.like("Phase 9 test%")))
         session.commit()
 

@@ -17,7 +17,12 @@ class SqlAlchemyActuatorStateRepository:
 
     def get_snapshot(self, device_id: UUID) -> ActuatorStateSnapshot | None:
         row = self.session.execute(
-            select(ActuatorStateRow.state, ActuatorStateRow.updated_at)
+            select(
+                ActuatorStateRow.state,
+                ActuatorStateRow.updated_at,
+                DeviceRow.location_id,
+                DeviceRow.zone_id,
+            )
             .join(DeviceRow, DeviceRow.id == ActuatorStateRow.device_id)
             .where(
                 ActuatorStateRow.device_id == device_id,
@@ -26,7 +31,12 @@ class SqlAlchemyActuatorStateRepository:
         ).one_or_none()
         if row is None:
             return None
-        return ActuatorStateSnapshot(state=row.state, updated_at=row.updated_at)
+        return ActuatorStateSnapshot(
+            state=row.state,
+            updated_at=row.updated_at,
+            location_id=row.location_id,
+            zone_id=row.zone_id,
+        )
 
     def save_state(self, device_id: UUID, state: str) -> None:
         row = self.session.get(ActuatorStateRow, device_id)
