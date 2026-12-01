@@ -10,7 +10,7 @@ from src.application.readings.service import ReadingIngest
 from src.domain.devices.entity import Device
 from src.domain.events.alerts import Alert
 from src.domain.events.bus import EventBus
-from src.domain.events.events import ReadingCreated, ThresholdCrossed
+from src.domain.events.events import AlertCreated, ReadingCreated, ThresholdCrossed
 from src.domain.sensors.reading import Reading
 from src.infrastructure.adapters.sensors.selector import SensorAdapterSelector
 
@@ -126,9 +126,11 @@ def test_threshold_event_is_persisted_by_subscriber() -> None:
     bus = EventBus()
     writer = RecordingAlertWriter()
     threshold = MoistureThresholdSubscriber(bus, FixedThresholdReader())
-    persistence = AlertPersistenceSubscriber(writer)
+    persistence = AlertPersistenceSubscriber(writer, bus)
+    created: list[AlertCreated] = []
     bus.subscribe(ReadingCreated, threshold.on_reading)
     bus.subscribe(ThresholdCrossed, persistence.on_threshold)
+    bus.subscribe(AlertCreated, created.append)
     zone_id = uuid4()
 
     bus.publish(
@@ -147,3 +149,6 @@ def test_threshold_event_is_persisted_by_subscriber() -> None:
     assert writer.rows[0]["severity"] == "warning"
     assert writer.rows[0]["message"] == "Moisture below zone low"
     assert writer.rows[0]["zone_id"] == zone_id
+    assert len(created) == 1
+    assert created[0].zone_id == zone_id
+    assert created[0].source_event_type == "threshold.crossed"

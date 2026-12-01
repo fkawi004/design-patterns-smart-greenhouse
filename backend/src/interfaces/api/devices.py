@@ -1,3 +1,4 @@
+import logging
 from typing import Literal
 from uuid import UUID
 
@@ -16,7 +17,14 @@ from src.application.devices.mappers import device_to_dto
 from src.application.locations.dto import ZoneAssignmentRequestDto
 from src.application.locations.errors import DeviceNotFoundError, ZoneNotFoundError
 from src.application.locations.zone_assignment_service import ZoneAssignmentService
-from src.application.readings.dto import SamplingSettingsDto, SamplingSettingsRequestDto
+from src.application.readings.device_handler import DeviceReadingHandler
+from src.application.readings.dto import (
+    DeviceReadingRequestDto,
+    DeviceSamplingDto,
+    ReadingDto,
+    SamplingSettingsDto,
+    SamplingSettingsRequestDto,
+)
 from src.application.readings.errors import (
     ReadingDeviceNotFoundError,
     ReadingValidationError,
@@ -24,6 +32,7 @@ from src.application.readings.errors import (
 from src.application.readings.service import ReadingIngest
 from src.domain.actuators.state import IllegalTransitionError
 from src.domain.devices.family_factory import UnknownDeviceFamilyError
+from src.infrastructure.adapters.sensors.errors import SensorAdapterError
 from src.infrastructure.db import get_session
 from src.infrastructure.persistence.actuator_state_repository import (
     SqlAlchemyActuatorStateRepository,
@@ -31,9 +40,14 @@ from src.infrastructure.persistence.actuator_state_repository import (
 from src.infrastructure.persistence.device_repository import SqlAlchemyDeviceRepository
 from src.infrastructure.persistence.location_repository import SqlAlchemyZoneAssignmentRepository
 from src.interfaces.api.event_dependencies import event_bus
-from src.interfaces.api.reading_dependencies import build_reading_ingest
+from src.interfaces.api.mqtt_dependencies import publish_mqtt_sampling_config
+from src.interfaces.api.reading_dependencies import (
+    build_device_reading_handler,
+    build_reading_ingest,
+)
 
 router = APIRouter(prefix="/api/devices", tags=["devices"])
+logger = logging.getLogger(__name__)
 
 
 def get_device_service(session: Session = Depends(get_session)) -> DeviceFamilyService:
@@ -46,6 +60,12 @@ def get_assignment_service(session: Session = Depends(get_session)) -> ZoneAssig
 
 def get_reading_ingest(session: Session = Depends(get_session)) -> ReadingIngest:
     return build_reading_ingest(session)
+
+
+def get_device_reading_handler(
+    session: Session = Depends(get_session),
+) -> DeviceReadingHandler:
+    return build_device_reading_handler(session)
 
 
 def get_actuator_state_service(
@@ -82,6 +102,40 @@ def provision_device_family(
     return [device_to_dto(device) for device in devices]
 
 
+@router.get("/{device_id}/sampling", response_model=DeviceSamplingDto)
+def get_device_sampling(
+    device_id: UUID,
+    ingest: ReadingIngest = Depends(get_reading_ingest),
+) -> DeviceSamplingDto:
+    try:
+        settings = ingest.get_sampling(device_id)
+    except ReadingDeviceNotFoundError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    return DeviceSamplingDto(
+        sampling_interval_seconds=settings.sampling_interval_seconds,
+        tracking_enabled=settings.tracking_enabled,
+    )
+
+
+@router.post(
+    "/{device_id}/readings",
+    response_model=ReadingDto,
+    status_code=status.HTTP_201_CREATED,
+)
+def receive_device_reading(
+    device_id: UUID,
+    request: DeviceReadingRequestDto,
+    handler: DeviceReadingHandler = Depends(get_device_reading_handler),
+) -> ReadingDto:
+    try:
+        return handler.receive(device_id, request.model_dump(), source="http")
+    except ReadingDeviceNotFoundError as error:
+        logger.warning("Dropping HTTP reading for unknown device %s", device_id)
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    except (ReadingValidationError, SensorAdapterError) as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
+
 @router.post("/{device_id}/transition", response_model=ActuatorStateDto)
 def transition_actuator(
     device_id: UUID,
@@ -115,11 +169,19 @@ def update_device_sampling(
     ingest: ReadingIngest = Depends(get_reading_ingest),
 ) -> SamplingSettingsDto:
     try:
-        return ingest.update_sampling(
+        device = ingest.get_device(device_id)
+        settings = ingest.update_sampling(
             device_id,
             request.sampling_interval_seconds,
             request.tracking_enabled,
         )
+        if device.default_config.get("protocol") == "mqtt":
+            publish_mqtt_sampling_config(
+                device_id,
+                settings.sampling_interval_seconds,
+                settings.tracking_enabled,
+            )
+        return settings
     except ReadingDeviceNotFoundError as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
     except ReadingValidationError as error:

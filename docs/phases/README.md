@@ -13,6 +13,6 @@ This repository grows one phase at a time. Each phase keeps the same three-tier 
 9. Phase 9 — Decorator policies and persisted actuator executions (completed)
 10. Phase 10 — Command objects and auditable actuator history (completed)
 11. Phase 11 — Observer event bus and persisted alerts (completed)
-12. Phase 12 — production API, WebSocket, and hardening
+12. Phase 12 — production API, WebSocket, and hardening (completed)
 
-Phase-specific requirements, implementation notes, and answers belong under this directory.
+Phase-specific requirements, implementation notes, and answers belong under this directory. The official Phase 12 materials contain requirements and a guided check but no questions template.

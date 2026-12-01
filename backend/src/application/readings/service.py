@@ -77,9 +77,24 @@ class ReadingIngest:
                     unit=persisted.unit,
                     source=persisted.source,
                     recorded_at=persisted.recorded_at,
+                    tracking_enabled=device.tracking_enabled,
+                    sampling_interval_seconds=device.sampling_interval_seconds,
                 )
             )
         return reading_to_dto(persisted)
+
+    def get_device(self, device_id: UUID) -> Device:
+        return self._get_device(device_id)
+
+    def get_sampling(self, device_id: UUID) -> SamplingSettingsDto:
+        device = self._get_device(device_id)
+        if device.id is None:
+            raise ReadingDeviceNotFoundError("Device was not found.")
+        return SamplingSettingsDto(
+            device_id=device.id,
+            sampling_interval_seconds=device.sampling_interval_seconds,
+            tracking_enabled=device.tracking_enabled,
+        )
 
     def list_readings(self, device_id: UUID, limit: int = 20) -> list[ReadingDto]:
         device = self._get_device(device_id)

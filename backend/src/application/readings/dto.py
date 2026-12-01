@@ -21,3 +21,13 @@ class SamplingSettingsDto(BaseModel):
     device_id: UUID
     sampling_interval_seconds: int
     tracking_enabled: bool
+
+
+class DeviceSamplingDto(BaseModel):
+    sampling_interval_seconds: int
+    tracking_enabled: bool
+
+
+class DeviceReadingRequestDto(BaseModel):
+    value: float
+    unit: str

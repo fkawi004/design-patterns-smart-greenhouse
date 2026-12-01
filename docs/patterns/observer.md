@@ -33,7 +33,7 @@ The subscriber ignores other state changes. The `alerts` table keeps nullable lo
 
 `GET /api/alerts` returns newest alerts first. It defaults to active rows and supports status, location, zone, time, and limit filters. The dashboard `#events` panel polls this endpoint every five seconds and can filter by location and zone.
 
-`frontend/src/services/realtime.ts` is intentionally a no-op. Phase 12 can subscribe a WebSocket broadcaster to this same event bus instead of creating another publication path inside socket code.
+Phase 12 connects `frontend/src/services/realtime.ts` to `WS /api/ws`. The dashboard broadcaster is another subscriber on this same bus, so socket code does not duplicate reading, alert, command, or state rules.
 
 ## Observer compared with direct calls
 

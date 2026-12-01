@@ -5,9 +5,44 @@ import {
   type LocationOverviewDto,
   type LocationSummaryDto,
 } from "../../services/api";
+import { subscribeRealtime } from "../../services/realtime";
 
 function messageFrom(error: unknown): string {
   return error instanceof Error ? error.message : "Overview could not be loaded.";
+}
+
+interface LiveReading {
+  device_id: string;
+  location_id: string | null;
+  zone_id: string | null;
+  value: number;
+  unit: string;
+  recorded_at: string;
+  tracking_enabled: boolean;
+  sampling_interval_seconds: number;
+}
+
+function liveReadingFrom(payload: unknown): LiveReading | null {
+  if (!payload || typeof payload !== "object") return null;
+  const reading = payload as Partial<LiveReading>;
+  if (
+    typeof reading.device_id !== "string"
+    || typeof reading.value !== "number"
+    || typeof reading.unit !== "string"
+    || typeof reading.recorded_at !== "string"
+  ) {
+    return null;
+  }
+  return {
+    device_id: reading.device_id,
+    location_id: reading.location_id ?? null,
+    zone_id: reading.zone_id ?? null,
+    value: reading.value,
+    unit: reading.unit,
+    recorded_at: reading.recorded_at,
+    tracking_enabled: reading.tracking_enabled ?? true,
+    sampling_interval_seconds: reading.sampling_interval_seconds ?? 300,
+  };
 }
 
 export default function OverviewPanel() {
@@ -16,6 +51,41 @@ export default function OverviewPanel() {
   const [overview, setOverview] = useState<LocationOverviewDto | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  useEffect(
+    () => subscribeRealtime((event) => {
+      if (event.type !== "reading.created") return;
+      const reading = liveReadingFrom(event.payload);
+      if (!reading?.zone_id) return;
+      setOverview((current) => {
+        if (!current || (reading.location_id && current.location.id !== reading.location_id)) {
+          return current;
+        }
+        return {
+          ...current,
+          zones: current.zones.map((zone) => {
+            if (zone.id !== reading.zone_id) return zone;
+            const nextReading = {
+              device_id: reading.device_id,
+              value: reading.value,
+              unit: reading.unit,
+              recorded_at: reading.recorded_at,
+              tracking_enabled: reading.tracking_enabled,
+              sampling_interval_seconds: reading.sampling_interval_seconds,
+            };
+            return {
+              ...zone,
+              latest_readings: [
+                nextReading,
+                ...zone.latest_readings.filter((item) => item.device_id !== reading.device_id),
+              ],
+            };
+          }),
+        };
+      });
+    }),
+    [],
+  );
 
   useEffect(() => {
     let active = true;

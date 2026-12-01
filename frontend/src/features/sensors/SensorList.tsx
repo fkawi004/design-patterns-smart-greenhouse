@@ -9,6 +9,11 @@ import {
   type ReadingDto,
   type SensorDto,
 } from "../../services/api";
+import {
+  subscribeRealtime,
+  subscribeRealtimeStatus,
+  type RealtimeStatus,
+} from "../../services/realtime";
 
 type LoadState = "loading" | "ready" | "error";
 
@@ -20,6 +25,21 @@ function formatReading(reading: ReadingDto) {
   return `${reading.value.toFixed(2)} ${reading.unit}`;
 }
 
+function readingFromPayload(payload: unknown): ReadingDto | null {
+  if (!payload || typeof payload !== "object") return null;
+  const candidate = payload as Partial<ReadingDto>;
+  if (
+    typeof candidate.device_id !== "string"
+    || typeof candidate.value !== "number"
+    || typeof candidate.unit !== "string"
+    || typeof candidate.source !== "string"
+    || typeof candidate.recorded_at !== "string"
+  ) {
+    return null;
+  }
+  return candidate as ReadingDto;
+}
+
 export default function SensorList() {
   const [sensors, setSensors] = useState<SensorDto[]>([]);
   const [latest, setLatest] = useState<Record<string, ReadingDto | undefined>>({});
@@ -29,6 +49,19 @@ export default function SensorList() {
   const [creatingType, setCreatingType] = useState<CreateSensorRequest["type"] | null>(null);
   const [busySensor, setBusySensor] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [realtimeStatus, setRealtimeStatus] = useState<RealtimeStatus>("connecting");
+
+  useEffect(() => subscribeRealtimeStatus(setRealtimeStatus), []);
+
+  useEffect(
+    () => subscribeRealtime((event) => {
+      if (event.type !== "reading.created") return;
+      const reading = readingFromPayload(event.payload);
+      if (!reading) return;
+      setLatest((current) => ({ ...current, [reading.device_id]: reading }));
+    }),
+    [],
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -66,13 +99,14 @@ export default function SensorList() {
     }
 
     void refreshLatest();
-    // Phase 12 replaces this short polling loop with WebSocket updates.
-    const timer = window.setInterval(() => void refreshLatest(), 5_000);
+    const timer = realtimeStatus === "connected"
+      ? null
+      : window.setInterval(() => void refreshLatest(), 5_000);
     return () => {
       active = false;
-      window.clearInterval(timer);
+      if (timer !== null) window.clearInterval(timer);
     };
-  }, [sensors]);
+  }, [sensors, realtimeStatus]);
 
   async function addSensor(type: CreateSensorRequest["type"]) {
     setCreatingType(type);
@@ -147,7 +181,7 @@ export default function SensorList() {
           </p>
           <h3 className="mt-2 text-xl font-semibold text-slate-100">Sensors</h3>
           <p className="mt-2 text-sm text-slate-400">
-            Read sensors through adapters and keep every reading in PostgreSQL.
+            Live readings arrive over WebSocket. Polling resumes only when the connection is down.
           </p>
         </div>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">

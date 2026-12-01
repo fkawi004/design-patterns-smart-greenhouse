@@ -28,6 +28,7 @@ class DeviceRow(Base):
         Index("ix_devices_family", "device_family"),
         Index("ix_devices_zone_id", "zone_id"),
         Index("ix_devices_location_id", "location_id"),
+        Index("ix_devices_role_tracking", "role", "tracking_enabled"),
         CheckConstraint(
             "sampling_interval_seconds >= 5",
             name="ck_devices_sampling_interval_min",
@@ -285,7 +286,9 @@ class AlertRow(Base):
         ),
         Index("ix_alerts_status_created_at", "status", "created_at"),
         Index("ix_alerts_location_id", "location_id"),
+        Index("ix_alerts_location_created_at", "location_id", "created_at"),
         Index("ix_alerts_zone_id", "zone_id"),
+        Index("ix_alerts_zone_created_at", "zone_id", "created_at"),
     )
 
     id: Mapped[UUID] = mapped_column(

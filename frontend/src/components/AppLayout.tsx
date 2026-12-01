@@ -1,5 +1,6 @@
 import { NavLink, Outlet } from "react-router-dom";
 import HealthStatus from "./HealthStatus";
+import RealtimeStatus from "./RealtimeStatus";
 
 export default function AppLayout() {
   return (
@@ -26,6 +27,7 @@ export default function AppLayout() {
                 Dashboard
               </NavLink>
             </nav>
+            <RealtimeStatus />
             <HealthStatus />
           </div>
         </div>

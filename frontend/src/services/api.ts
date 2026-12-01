@@ -16,7 +16,7 @@ export interface ReadingDto {
   device_id: string;
   value: number;
   unit: string;
-  source: "simulation" | "mqtt" | "vendor";
+  source: "simulation" | "http" | "mqtt" | "vendor";
   recorded_at: string;
 }
 
@@ -24,6 +24,16 @@ export interface SamplingSettingsDto {
   device_id: string;
   sampling_interval_seconds: number;
   tracking_enabled: boolean;
+}
+
+export interface DeviceSamplingDto {
+  sampling_interval_seconds: number;
+  tracking_enabled: boolean;
+}
+
+export interface DeviceReadingRequest {
+  value: number;
+  unit: string;
 }
 
 export interface CreateSensorRequest {
@@ -173,7 +183,7 @@ export interface BuildLocationConfigRequestDto {
   zones: ZoneWriteDto[];
 }
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000";
+export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000";
 
 async function errorDetail(response: Response, fallback: string): Promise<string> {
   try {
@@ -248,6 +258,28 @@ export async function updateDeviceSampling(
   });
   if (!response.ok) throw new Error(await errorDetail(response, "Sampling settings failed."));
   return response.json() as Promise<SamplingSettingsDto>;
+}
+
+export async function fetchDeviceSampling(
+  deviceId: string,
+  signal?: AbortSignal,
+): Promise<DeviceSamplingDto> {
+  const response = await fetch(`${API_BASE_URL}/api/devices/${deviceId}/sampling`, { signal });
+  if (!response.ok) throw new Error(await errorDetail(response, "Sampling settings failed."));
+  return response.json() as Promise<DeviceSamplingDto>;
+}
+
+export async function postDeviceReading(
+  deviceId: string,
+  reading: DeviceReadingRequest,
+): Promise<ReadingDto> {
+  const response = await fetch(`${API_BASE_URL}/api/devices/${deviceId}/readings`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(reading),
+  });
+  if (!response.ok) throw new Error(await errorDetail(response, "Reading could not be stored."));
+  return response.json() as Promise<ReadingDto>;
 }
 
 export async function fetchDevices(

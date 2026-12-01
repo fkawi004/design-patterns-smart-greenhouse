@@ -13,6 +13,8 @@ class ReadingCreated:
     unit: str
     source: str
     recorded_at: datetime
+    tracking_enabled: bool = True
+    sampling_interval_seconds: int = 300
     event_type: ClassVar[str] = "reading.created"
 
 
@@ -42,3 +44,17 @@ class ActuatorStateChanged:
     zone_id: UUID | None
     state: str
     event_type: ClassVar[str] = "state.changed"
+
+
+@dataclass(frozen=True, slots=True)
+class AlertCreated:
+    id: UUID
+    location_id: UUID | None
+    zone_id: UUID | None
+    device_id: UUID | None
+    severity: str
+    message: str
+    source_event_type: str
+    status: str
+    created_at: datetime
+    event_type: ClassVar[str] = "alert.created"

@@ -16,11 +16,14 @@ from src.interfaces.api.alerts import router as alerts_router
 from src.interfaces.api.automation import router as automation_router
 from src.interfaces.api.commands import router as commands_router
 from src.interfaces.api.devices import router as devices_router
+from src.interfaces.api.event_dependencies import dashboard_subscriber
 from src.interfaces.api.health import router as health_router
 from src.interfaces.api.locations import router as locations_router
+from src.interfaces.api.mqtt_dependencies import mqtt_transport
 from src.interfaces.api.overview import router as overview_router
 from src.interfaces.api.reading_dependencies import build_reading_ingest
 from src.interfaces.api.sensors import router as sensors_router
+from src.interfaces.api.ws import router as ws_router
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
@@ -43,6 +46,9 @@ async def run_simulation_sampler(stop: asyncio.Event) -> None:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    dashboard_subscriber.bind_loop(asyncio.get_running_loop())
+    if mqtt_transport is not None:
+        mqtt_transport.start()
     stop = asyncio.Event()
     task = asyncio.create_task(run_simulation_sampler(stop))
     try:
@@ -50,12 +56,14 @@ async def lifespan(_app: FastAPI):
     finally:
         stop.set()
         await task
+        if mqtt_transport is not None:
+            mqtt_transport.stop()
 
 
 app = FastAPI(
     title="Smart Greenhouse API",
-    description="API foundation for the Design Patterns smart greenhouse project.",
-    version="0.1.0",
+    description="Production API and live dashboard for the smart greenhouse project.",
+    version="0.12.0",
     docs_url=None,
     redoc_url=None,
     lifespan=lifespan,
@@ -76,6 +84,7 @@ app.include_router(alerts_router)
 app.include_router(locations_router)
 app.include_router(automation_router)
 app.include_router(overview_router)
+app.include_router(ws_router)
 
 
 @app.get("/", tags=["system"])

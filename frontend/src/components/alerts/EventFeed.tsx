@@ -6,6 +6,11 @@ import {
   type AlertDto,
   type LocationConfigDto,
 } from "../../services/api";
+import {
+  subscribeRealtime,
+  subscribeRealtimeStatus,
+  type RealtimeStatus,
+} from "../../services/realtime";
 
 const severityClasses: Record<string, string> = {
   info: "bg-cyan-300/10 text-cyan-200",
@@ -21,6 +26,22 @@ function messageFrom(error: unknown) {
   return error instanceof Error ? error.message : "Alerts could not be loaded.";
 }
 
+function alertFromPayload(payload: unknown): AlertDto | null {
+  if (!payload || typeof payload !== "object") return null;
+  const alert = payload as Partial<AlertDto>;
+  if (
+    typeof alert.id !== "string"
+    || typeof alert.message !== "string"
+    || typeof alert.severity !== "string"
+    || typeof alert.event_type !== "string"
+    || typeof alert.status !== "string"
+    || typeof alert.created_at !== "string"
+  ) {
+    return null;
+  }
+  return alert as AlertDto;
+}
+
 export default function EventFeed() {
   const [alerts, setAlerts] = useState<AlertDto[]>([]);
   const [locationConfigs, setLocationConfigs] = useState<LocationConfigDto[]>([]);
@@ -28,6 +49,21 @@ export default function EventFeed() {
   const [zoneId, setZoneId] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [realtimeStatus, setRealtimeStatus] = useState<RealtimeStatus>("connecting");
+
+  useEffect(() => subscribeRealtimeStatus(setRealtimeStatus), []);
+
+  useEffect(
+    () => subscribeRealtime((event) => {
+      if (event.type !== "alert.created") return;
+      const alert = alertFromPayload(event.payload);
+      if (!alert || alert.status !== "active") return;
+      if (locationId && alert.location_id !== locationId) return;
+      if (zoneId && alert.zone_id !== zoneId) return;
+      setAlerts((current) => [alert, ...current.filter((item) => item.id !== alert.id)].slice(0, 50));
+    }),
+    [locationId, zoneId],
+  );
 
   const selectedLocation = useMemo(
     () => locationConfigs.find((config) => config.location.id === locationId),
@@ -81,13 +117,15 @@ export default function EventFeed() {
 
     setLoading(true);
     void refresh();
-    const pollId = window.setInterval(() => void refresh(), 5_000);
+    const pollId = realtimeStatus === "connected"
+      ? null
+      : window.setInterval(() => void refresh(), 5_000);
     return () => {
       active = false;
       controller.abort();
-      window.clearInterval(pollId);
+      if (pollId !== null) window.clearInterval(pollId);
     };
-  }, [locationId, zoneId]);
+  }, [locationId, realtimeStatus, zoneId]);
 
   return (
     <article
@@ -101,8 +139,7 @@ export default function EventFeed() {
           </p>
           <h3 className="mt-2 text-xl font-semibold text-slate-100">Event feed</h3>
           <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-400">
-            Persisted alerts from readings, failed commands, and actuator state changes. The
-            feed checks for updates every five seconds.
+            Persisted alerts arrive live while WebSocket is connected, with polling as a fallback.
           </p>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
